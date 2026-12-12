@@ -270,6 +270,33 @@ This script will:
 
 ---
 
+## Automated Backend Testing
+
+The backend includes automated API tests using pytest and FastAPI TestClient.
+
+### Run Tests
+
+```bash
+cd backend
+
+pip install -r requirements.txt
+
+python -m pytest
+```
+
+### Test Coverage
+
+- Health endpoint response
+- Resume upload and candidate creation
+- Missing interview session handling
+- Missing question handling
+- Missing session summary handling
+
+Tests use isolated SQLite storage and mocked AI services.
+They do not require a Gemini API key or external AI API calls.
+
+---
+
 ## 🔬 System Verification
 
 To verify full system functionality:
