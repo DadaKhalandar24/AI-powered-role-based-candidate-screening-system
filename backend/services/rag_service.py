@@ -1,26 +1,31 @@
+import logging
 import os
 import tempfile
+
 import fitz  # PyMuPDF
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_core.documents import Document
 
+logger = logging.getLogger(__name__)
+
+
 class RAGService:
     def __init__(self):
         # We use a lightweight local embedding model
         self.embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
         self.persist_directory = "./chroma_db"
-        
+
         # Ensure directory exists
         if not os.path.exists(self.persist_directory):
             os.makedirs(self.persist_directory)
-            
+
         self.vector_store = Chroma(
             persist_directory=self.persist_directory,
             embedding_function=self.embeddings
         )
-        
+
         self.text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=1000,
             chunk_overlap=200,
@@ -42,7 +47,7 @@ class RAGService:
         else:
             # Assume text/plain
             text = resume_bytes.decode('utf-8', errors='ignore')
-            
+
         return text
 
     def ingest_markdown_file(self, file_path: str, role: str) -> int:
@@ -75,19 +80,21 @@ class RAGService:
             return {"status": "error", "message": str(e), "total_chunks": 0}
 
     def retrieve_context(self, query: str, role: str, k: int = 3) -> str:
-        """Retrieves relevant context based on query and role."""
+        """Retrieve context only from documents belonging to the requested role."""
         try:
-            # Try to filter by role if possible
-            results = self.vector_store.similarity_search(query, k=k, filter={"role": role})
-            if not results:
-                # Fallback to general search
-                results = self.vector_store.similarity_search(query, k=k)
+            results = self.vector_store.similarity_search(
+                query,
+                k=k,
+                filter={"role": role},
+            )
         except Exception:
-            # Filter might not be supported in older Chroma versions in this specific way
-            results = self.vector_store.similarity_search(query, k=k)
-            
-        context = "\n\n".join([doc.page_content for doc in results])
-        return context
+            logger.exception(
+                "Role-filtered context retrieval failed for role %s",
+                role,
+            )
+            return ""
+
+        return "\n\n".join(document.page_content for document in results)
+
 
 rag_service = RAGService()
-
