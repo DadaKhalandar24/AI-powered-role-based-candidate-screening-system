@@ -128,9 +128,12 @@ def evaluate_and_save_bg(interaction_id: int, question: str, answer: str, contex
 
 @router.post("/interview/answer")
 def submit_answer(req: AnswerRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    interaction = db.query(models.Interaction).filter(models.Interaction.id == req.question_id).first()
+    interaction = db.query(models.Interaction).filter(
+        models.Interaction.id == req.question_id,
+        models.Interaction.session_id == req.session_id
+    ).first()
     if not interaction:
-        raise HTTPException(status_code=404, detail="Question not found")
+        raise HTTPException(status_code=404, detail="Question not found in this session")
         
     interaction.answer = req.answer
     db.commit()
