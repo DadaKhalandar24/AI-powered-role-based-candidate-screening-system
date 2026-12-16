@@ -4,6 +4,7 @@ import json
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.config import settings
 from services.rag_service import rag_service
+from services.evaluation_utils import normalize_evaluation
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -231,14 +232,10 @@ class InterviewService:
                 "context": context,
                 "format_instructions": parser.get_format_instructions()
             })
-            return result
+            return normalize_evaluation(result, answer)
         except Exception as e:
             print(f"Error evaluating answer via LLM: {e}")
-            # Heuristic feedback fallback
-            ans_len = len(answer.strip())
-            score = min(9, max(4, ans_len // 15 + 4))
-            feedback = "Good response demonstrating your understanding." if score >= 7 else "Acceptable response. Try providing more depth or specific examples."
-            return {"feedback": feedback, "score": score}
+            return normalize_evaluation(None, answer)
             
     def generate_summary(self, role: str, qa_history: list) -> str:
         """Generates a final summary of the interview."""
