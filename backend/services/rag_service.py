@@ -5,6 +5,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_core.documents import Document
+from services.retrieval import retrieve_role_scoped_documents
 
 class RAGService:
     def __init__(self):
@@ -75,19 +76,15 @@ class RAGService:
             return {"status": "error", "message": str(e), "total_chunks": 0}
 
     def retrieve_context(self, query: str, role: str, k: int = 3) -> str:
-        """Retrieves relevant context based on query and role."""
-        try:
-            # Try to filter by role if possible
-            results = self.vector_store.similarity_search(query, k=k, filter={"role": role})
-            if not results:
-                # Fallback to general search
-                results = self.vector_store.similarity_search(query, k=k)
-        except Exception:
-            # Filter might not be supported in older Chroma versions in this specific way
-            results = self.vector_store.similarity_search(query, k=k)
-            
-        context = "\n\n".join([doc.page_content for doc in results])
+        """Retrieves relevant context exclusively from the requested role."""
+        results = retrieve_role_scoped_documents(
+            vector_store=self.vector_store,
+            query=query,
+            role=role,
+            k=k,
+        )
+
+        context = "\n\n".join(doc.page_content for doc in results)
         return context
 
 rag_service = RAGService()
-
