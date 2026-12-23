@@ -11,6 +11,11 @@ from database.database import get_db, SessionLocal
 from database import models
 from services.rag_service import rag_service
 from services.interview_service import interview_service
+from utils.resume_validation import (
+    MAX_RESUME_SIZE_BYTES,
+    ResumeTooLargeError,
+    validate_resume_upload,
+)
 
 router = APIRouter()
 
@@ -37,36 +42,65 @@ def knowledge_base_status():
 @router.post("/upload")
 async def upload_resume(file: UploadFile = File(...), role: str = Form(...), name: str = Form("Candidate"), db: Session = Depends(get_db)):
     try:
-        content = await file.read()
+        # Read at most one byte beyond the limit so oversized files are rejected
+        # without loading an unbounded upload into memory.
+        content = await file.read(MAX_RESUME_SIZE_BYTES + 1)
+        validate_resume_upload(
+            filename=file.filename,
+            role=role,
+            content_size=len(content),
+        )
+
         resume_text = rag_service.process_resume(content, file.filename)
+        if not resume_text.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Resume contains no readable text.",
+            )
+
         skills = interview_service.extract_skills(resume_text)
-        
+
         candidate = models.Candidate(
             name=name,
             resume_text=resume_text,
-            extracted_skills=skills
+            extracted_skills=skills,
         )
         db.add(candidate)
-        db.commit()
-        db.refresh(candidate)
-        
+        db.flush()
+
         session = models.InterviewSession(
             candidate_id=candidate.id,
-            role_selected=role
+            role_selected=role,
         )
         db.add(session)
         db.commit()
+        db.refresh(candidate)
         db.refresh(session)
-        
+
         return {
             "candidate_id": candidate.id,
             "session_id": session.id,
             "skills": skills,
             "role": role,
-            "name": name
+            "name": name,
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except ResumeTooLargeError as e:
+        db.rollback()
+        raise HTTPException(status_code=413, detail=str(e))
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process resume.",
+        )
+    finally:
+        await file.close()
 
 @router.post("/interview/next-question")
 def get_next_question(req: NextQuestionRequest, db: Session = Depends(get_db)):
