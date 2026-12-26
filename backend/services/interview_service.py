@@ -7,6 +7,7 @@ from services.rag_service import rag_service
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
+from services.question_validation import validate_question_response
 
 class InterviewService:
     def __init__(self):
@@ -169,7 +170,10 @@ class InterviewService:
             "- Is COMPLETELY DIFFERENT from all questions asked so far\n\n"
             "DO NOT rephrase or repeat any of these previous questions:\n"
             "{asked_questions}\n\n"
-            "Output ONLY the question text."
+            "Return ONLY valid JSON with a top-level questions array containing exactly one object.\n"
+            "The object must contain question, category, and difficulty string fields.\n"
+            "Set category to the target topic and difficulty to the lowercase form of the target difficulty.\n"
+            "Do not include Markdown fences or any text outside the JSON object."
         )
 
         history_str = "\n".join([f"Q ({qa.get('topic', 'General')}): {qa['question']}\nA: {qa['answer']}" for qa in previous_qa]) if previous_qa else "None"
@@ -185,7 +189,9 @@ class InterviewService:
                 "asked_questions": asked_questions_str,
                 "context": context
             })
-            question = question_response.content.strip()
+            parsed_response = json.loads(question_response.content.strip())
+            validated_response = validate_question_response(parsed_response)
+            question = validated_response.questions[0].question
 
             # Safeguard: If LLM generated a question already in history, reject and fallback
             if question.strip().lower() in asked_questions:
