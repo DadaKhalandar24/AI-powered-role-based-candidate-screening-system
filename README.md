@@ -221,7 +221,16 @@ This script will:
    ```env
    GEMINI_API_KEY=your_gemini_api_key_here
    DATABASE_URL=sqlite:///./app.db
+   CORS_ALLOWED_ORIGINS=http://localhost:5173
    ```
+
+   Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact frontend origins in production, for example:
+
+   ```env
+   CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com
+   ```
+
+   Wildcard origins are rejected. Keep the scheme and port (when applicable) aligned with the browser origin.
 
 5. Ingest knowledge base documents into ChromaDB:
    ```bash
